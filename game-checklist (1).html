@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>게임 숙제 체크리스트</title>
+<meta name="claude:search" content="게임의 일간, 주간, 월간 숙제를 직접 추가하고 체크하는 체크리스트. 정해 둔 초기화 시각과 요일에 체크가 자동으로 풀린다. 게임 퀘스트 트래커, to-do 목록.">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#eef0f8;--card:#fff;--ink:#1d2040;--sub:#626685;--line:#d9dcec;--d:#c2571a;--w:#16805f;--m:#6a47c9;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14162b;--card:#1f2240;--ink:#ecedf8;--sub:#a4a8c8;--line:#343861;--d:#ff9a57;--w:#4fd1a5;--m:#b39bff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14162b;--card:#1f2240;--ink:#ecedf8;--sub:#a4a8c8;--line:#343861;--d:#ff9a57;--w:#4fd1a5;--m:#b39bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:1240px;margin:auto;padding:24px 16px}
+h1{margin:0 0 12px;font-size:1.6rem}
+.set{display:flex;flex-wrap:wrap;gap:12px;color:var(--sub);font-size:.85rem;margin-bottom:16px}
+.cols{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-items:start}
+section{background:var(--card);border-radius:12px;padding:14px;border-top:5px solid var(--c)}
+h2{display:flex;justify-content:space-between;margin:0;font-size:1.15rem;color:var(--c)}
+progress{width:100%;height:8px;accent-color:var(--c)}
+ul{list-style:none;margin:6px 0 10px;padding:0}
+li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+label{flex:1;display:flex;gap:10px;align-items:center;padding:9px 0;cursor:pointer;overflow-wrap:anywhere}
+input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--c)}
+.done span{text-decoration:line-through;color:var(--sub)}
+.empty{color:var(--sub);border:0;padding:8px 0}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+button{cursor:pointer}
+form{display:flex;gap:6px}
+form input{flex:1;min-width:0}
+.del{border:0;color:var(--sub)}
+.wrap{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start}
+.wrap>.cols{flex:999 1 560px;min-width:0}
+aside{flex:1 1 280px;--c:var(--ink)}
+aside input,textarea{width:100%}
+textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+#did li{padding:4px 0}
+#days{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>🎮 게임 숙제 체크리스트</h1>
+<div class="set">
+<label style="flex:none;padding:0">초기화 시각 <select id="hour"></select></label>
+<label style="flex:none;padding:0">주간 초기화 요일 <select id="dow"></select></label>
+</div>
+<div class="wrap">
+<div class="cols" id="cols"></div>
+<aside><section style="margin-bottom:14px">
+<h2>⏱ 타이머</h2>
+<ul id="timers"></ul>
+<form id="tform" style="flex-wrap:wrap">
+<input id="tname" placeholder="이름 (예: 스태미나)" maxlength="40" aria-label="타이머 이름" style="flex:1 0 100%">
+<input id="th" type="number" min="0" max="999" placeholder="시간" aria-label="시간" style="width:0">
+<input id="tm" type="number" min="0" max="59" placeholder="분" aria-label="분" style="width:0">
+<button>추가</button>
+</form>
+</section><section>
+<h2>📝 날짜별 기록</h2>
+<input type="date" id="date" aria-label="날짜">
+<ul id="did"></ul>
+<textarea id="memo" rows="6" placeholder="메모 (예: 보스 클리어, 뽑기 결과)" aria-label="메모"></textarea>
+<div id="days"></div>
+</section></aside>
+</div>
+<p id="warn" style="color:var(--sub);font-size:.85rem"></p>
+</main>
+<script>
+const TYPES=[['d','일간','var(--d)'],['w','주간','var(--w)'],['m','월간','var(--m)']];
+const KEY='gameChecklist';
+let S={hour:5,dow:1,items:[]};
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&Array.isArray(v.items))S=v}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){warn.textContent='이 브라우저에서는 저장이 안 돼요. 창을 닫으면 목록이 사라져요.'}}
+function period(t){
+  const n=new Date(Date.now()-S.hour*36e5);
+  if(t==='m')return n.getFullYear()+'-'+n.getMonth();
+  if(t==='w')n.setDate(n.getDate()-(n.getDay()-S.dow+7)%7);
+  return n.toDateString();
+}
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e}
+S.log=S.log||{};
+function today(){const n=new Date(Date.now()-S.hour*36e5),p=x=>String(x).padStart(2,'0');return n.getFullYear()+'-'+p(n.getMonth()+1)+'-'+p(n.getDate())}
+function entry(d){return S.log[d]||(S.log[d]={done:[],memo:''})}
+function record(i,on,name){
+  const line='['+name+'] '+i.text;
+  if(on){i.at=today();entry(i.at).done.push(line);date.value=i.at}
+  else if(S.log[i.at]){const a=S.log[i.at].done,x=a.indexOf(line);if(x>-1)a.splice(x,1)}
+}
+function renderLog(){
+  const e=S.log[date.value]||{done:[],memo:''};
+  did.replaceChildren(...e.done.map(x=>el('li',{textContent:'✔ '+x})));
+  if(!e.done.length)did.append(el('li',{className:'empty',textContent:'이 날 체크한 숙제가 없어요.'}));
+  if(memo.value!==e.memo)memo.value=e.memo;
+  const ds=Object.keys(S.log).filter(d=>S.log[d].done.length||S.log[d].memo).sort().reverse();
+  days.replaceChildren(...ds.map(d=>el('button',{textContent:d.slice(2),onclick:()=>{date.value=d;renderLog()}})));
+}
+const views={};
+for(const [t,name,color] of TYPES){
+  const count=el('small'),bar=el('progress'),list=el('ul');
+  const input=el('input',{placeholder:name+' 숙제 추가',maxLength:80,ariaLabel:name+' 숙제 추가'});
+  const form=el('form',{},input,el('button',{textContent:'추가'}));
+  form.onsubmit=e=>{e.preventDefault();const text=input.value.trim();if(!text)return;S.items.push({t,text,done:null});input.value='';save();render()};
+  const sec=el('section',{},el('h2',{},name,count),bar,list,form);
+  sec.style.setProperty('--c',color);
+  cols.append(sec);
+  views[t]={count,bar,list};
+}
+function render(){
+  renderLog();
+  for(const [t] of TYPES){
+    const {count,bar,list}=views[t],now=period(t),items=S.items.filter(i=>i.t===t);
+    const n=items.filter(i=>i.done===now).length;
+    count.textContent=n+' / '+items.length;
+    bar.max=items.length||1;bar.value=n;
+    list.replaceChildren(...items.map(i=>{
+      const box=el('input',{type:'checkbox',checked:i.done===now});
+      box.onchange=()=>{i.done=box.checked?period(t):null;record(i,box.checked,TYPES.find(x=>x[0]===t)[1]);save();render()};
+      const del=el('button',{className:'del',textContent:'✕',ariaLabel:i.text+' 삭제'});
+      del.onclick=()=>{
+        if(del.dataset.sure){S.items.splice(S.items.indexOf(i),1);save();render();return}
+        del.dataset.sure=1;del.textContent='삭제?';
+        setTimeout(()=>{delete del.dataset.sure;del.textContent='✕'},3000);
+      };
+      return el('li',{className:box.checked?'done':''},el('label',{},box,el('span',{textContent:i.text})),del);
+    }));
+    if(!items.length)list.append(el('li',{className:'empty',textContent:'아래 칸에 숙제를 추가해 보세요.'}));
+  }
+}
+for(let h=0;h<24;h++)hour.add(new Option(String(h).padStart(2,'0')+':00',h));
+'일월화수목금토'.split('').forEach((d,i)=>dow.add(new Option(d+'요일',i)));
+hour.value=S.hour;dow.value=S.dow;
+hour.onchange=()=>{S.hour=+hour.value;save();render()};
+dow.onchange=()=>{S.dow=+dow.value;save();render()};
+date.value=today();
+date.onchange=renderLog;
+memo.oninput=()=>{if(!date.value)return;entry(date.value).memo=memo.value;save()};
+memo.onchange=renderLog;
+let last='';
+setInterval(()=>{const k=TYPES.map(x=>period(x[0])).join();if(k!==last){last=k;render()}},15000);
+render();
+
+S.timers=S.timers||[];
+let audio,views2=[];
+const remain=x=>x.end?Math.max(0,Math.ceil((x.end-Date.now())/1000)):x.left;
+function beep(){
+  if(!audio)return;
+  for(let k=0;k<3;k++){const o=audio.createOscillator(),at=audio.currentTime+k*.4;o.frequency.value=880;o.connect(audio.destination);o.start(at);o.stop(at+.2)}
+}
+function tick(){
+  for(const {x,time,go} of views2){
+    const s=remain(x);
+    if(x.end&&!s){x.end=null;x.left=0;save();beep()}
+    time.textContent=s?[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':'):'완료!';
+    go.textContent=x.end?'정지':'시작';
+  }
+}
+function drawTimers(){
+  views2=[];
+  timers.replaceChildren(...S.timers.map(x=>{
+    const time=el('b'),go=el('button');
+    go.onclick=()=>{
+      try{audio=audio||new AudioContext();audio.resume()}catch(e){}
+      if(x.end){x.left=remain(x);x.end=null}else x.end=Date.now()+(x.left||x.sec)*1000;
+      save();tick();
+    };
+    const re=el('button',{textContent:'↺',ariaLabel:'처음으로',onclick:()=>{x.end=null;x.left=x.sec;save();tick()}});
+    const del=el('button',{className:'del',textContent:'✕',ariaLabel:x.name+' 삭제',onclick:()=>{S.timers.splice(S.timers.indexOf(x),1);save();drawTimers()}});
+    views2.push({x,time,go});
+    const info=el('div',{},el('div',{textContent:x.name}),time);
+    info.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere;padding:6px 0';
+    return el('li',{},info,go,re,del);
+  }));
+  tick();
+}
+tform.onsubmit=e=>{
+  e.preventDefault();
+  const sec=Math.round((+th.value*60+ +tm.value)*60);
+  if(!(sec>0))return;
+  S.timers.push({name:tname.value.trim()||'타이머',sec,left:sec,end:null});
+  tform.reset();save();drawTimers();
+};
+drawTimers();
+setInterval(tick,500);
+</script>
+</body>
+</html>
